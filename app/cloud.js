@@ -53,9 +53,9 @@ async function drawAdmin(){$('users').textContent='';$('aNote').textContent='Loa
   try{const a=await api('POST','rpc/admin_people',{});$('aNote').textContent=`${a.length} ${a.length===1?'user':'users'}, ${a.reduce((s,u)=>s+u.runs,0)} activities, ${km(a.reduce((s,u)=>s+u.dist,0))} km`;
     for(const u of a){const b=document.createElement('button'),f=document.createElement('div'),d=document.createElement('div'),n=document.createElement('b'),m=document.createElement('span'),t=document.createElement('span');b.className='user';f.className='face';face(f,u);n.textContent=u.name;m.textContent=u.email;t.textContent=`${u.runs} activities, ${km(u.dist)} km`;d.append(n,m,t);b.append(f,d);b.onclick=()=>{seen=u;go('user')};$('users').append(b)}}
   catch(e){$('aNote').textContent=e.status?'Only the admin can open this.':'No internet. Try again.'}}
-async function drawUser(){const u=seen;if(!u)return;face($('uFace'),u);$('uName').textContent=u.name;$('uMail').textContent=u.email;$('uBio').textContent=u.bio||'';sportsInto($('uSports'),u.sports);$('uRuns').textContent=u.runs;$('uKm').textContent=km(u.dist);$('uTime').textContent=clock(u.ms);
+async function drawUser(){const u=seen;if(!u)return;face($('uFace'),u);$('uName').textContent=u.name;$('uMail').textContent=u.email;$('uBio').textContent=u.bio||'';sportsInto($('uSports'),u.sports);$('uTotals').textContent='';
   $('uList').textContent='';$('uDel').textContent='Remove user';$('uDel').dataset.sure='';$('uDel').style.display=u.id===sess()?.uid?'none':'';
-  try{const a=await api('GET',`runs?select=id,dist,ms,sport&user_id=eq.${u.id}&order=id.desc`);if(seen!==u)return;
+  try{const a=await api('GET',`runs?select=id,dist,ms,sport&user_id=eq.${u.id}&order=id.desc`);if(seen!==u)return;totals($('uTotals'),a);
     for(const r of a){const b=document.createElement('div');b.className='urun';b.innerHTML=`${look(sp(r)).svg}<b>${km(r.dist)} km</b><span>${day({start:+r.id})}, ${clock(r.ms)}</span>`;$('uList').append(b)}}
   catch{toast('No internet. Try again.')}}
 $('uDel').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sure? This deletes the account and its online activities';return}

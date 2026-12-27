@@ -67,10 +67,13 @@ $('done').onclick=()=>{const s=sess();if(!s){toast('Please sign in first.');setS
 // ---- profile screen
 function face(el,p){el.textContent='';el.style.backgroundImage='';if(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p?.photo||''))el.style.backgroundImage=`url(${p.photo})`;else if(p)el.textContent=[...p.name][0].toUpperCase();else el.innerHTML=icon(PERSON,'#5d625f')}
 function sportsInto(el,ids){el.innerHTML=SPORTS.filter(s=>ids.includes(s[0])).map(([,n,c,d])=>`<div class="mini">${icon(d,c)}<span>${n}</span></div>`).join('')}
+// number of activities, then the kilometres of each sport, most first
+function totals(el,runs){const by={};for(const r of runs){const t=by[sp(r)]??={n:0,d:0};t.n++;t.d+=r.dist}
+  el.innerHTML=`<div class="st"><b>${runs.length}</b>${runs.length===1?'Recorded activity':'Recorded activities'}</div>`+Object.entries(by).sort((a,b)=>b[1].d-a[1].d).map(([id,t])=>{const l=look(id);return`<div class="tot">${l.svg}<span>${l.name}<small>${t.n} recorded</small></span><b>${km(t.d)} km</b></div>`}).join('')}
 function drawMe(){drawPick();face($('meBtn'),me())}
 function drawProfile(){const p=me();if(!p)return;face($('pFace'),p);$('pName').textContent=p.name;$('pMail').textContent=p.email;$('pBio').textContent=p.bio||'';$('ver').textContent='RadePa '+VERSION;
   sportsInto($('pSports'),p.sports);
-  const a=myRuns();$('pRuns').textContent=a.length;$('pKm').textContent=km(a.reduce((s,r)=>s+r.dist,0));$('pTime').textContent=clock(a.reduce((s,r)=>s+r.ms,0));
+  const a=myRuns();totals($('pTotals'),a);
   $('pDel').textContent='Delete account';$('pDel').dataset.sure='';const on=!!sess();
   $('pIn').style.display=on?'none':'';$('pInNote').style.display=on?'none':'';$('pEdit2').style.visibility=on?'':'hidden';for(const i of['pDel'])$(i).style.display=on?'':'none';$('pOut').style.display=p.uid?'':'none';$('pAdmin').style.display=on&&store.get('admin',false)?'':'none'}
 $('pSet').onclick=()=>go('settings');
