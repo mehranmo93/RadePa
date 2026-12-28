@@ -1,4 +1,4 @@
-const VERSION='3.5';
+const VERSION='3.8';
 const $=i=>document.getElementById(i),txt=String;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const clock=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),p=n=>String(n).padStart(2,'0');return(h?h+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60)};
@@ -97,7 +97,7 @@ function gmapUrl(r){const p=r.segs.flat(),q=x=>x.map(n=>n.toFixed(5)).join(),w=[
 $('gmap').onclick=()=>Native.open(gmapUrl(cur));
 const kmlText=r=>`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${look(sp(r)).name} ${km(r.dist)} km</name>${r.segs.map(s=>`<Placemark><name>Route</name><Style><LineStyle><color>ff223ab9</color><width>5</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${s.map(p=>p[1]+','+p[0]+',0').join(' ')}</coordinates></LineString></Placemark>`).join('')}</Document></kml>`;
 const send=(blob,name,share)=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(Native.save(name,blob.type,f.result.split(',')[1],share));f.readAsDataURL(blob)});
-$('kml').onclick=async()=>{const ok=await send(new Blob([kmlText(cur)],{type:'application/vnd.google-earth.kml+xml'}),`radepa-${cur.id}.kml`,true);if(!ok||!Native.web)toast(ok?'Route file saved in Download/RadePa.':'Not saved.')};
+$('kml').onclick=async()=>{const ok=await send(new Blob([kmlText(cur)],{type:'application/vnd.google-earth.kml+xml'}),`radepa-${cur.id}.kml`,true);if(!ok||!(Native.web||Native.ios))toast(ok?'Route file saved in Download/RadePa.':'Not saved.')};
 
 // ---- photo: every part (distance, pace, time, map, name) has its own place, size and color
 let img=null,sel='all',allK=1,boxes={};

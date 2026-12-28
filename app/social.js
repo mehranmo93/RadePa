@@ -45,15 +45,20 @@ const layer=L.layerGroup().addTo(home.m);let ring=null,people=[],busy=false,last
 async function load(force){if(!joined()||busy||tr||(!force&&(document.hidden||!isOn('home')||Date.now()-lastLoad<60000)))return;const p=place();if(!p)return;const f=F();await publish(force);if(!f.sports.length){people=[];lastLoad=Date.now();ring?.remove();ring=null;drawMap();return}busy=true;lastLoad=Date.now();
   try{people=await rpc('nearby',{p_lat:p[0],p_lon:p[1],p_km:f.km,p_sports:f.sports});if(ring)ring.remove();ring=L.circle(p,{radius:f.km*1000,color:'#1b1d1c',weight:2,dashArray:'6 8',fill:false,interactive:false}).addTo(home.m)}
   catch(e){if(e.status&&force)oops(e)}finally{busy=false;drawMap()}}
+const PACK={2:[33,10,-Math.PI/4],3:[28,12.5,0],4:[26,14,-Math.PI/4]}; // photo size, distance from the middle, turn: the photos partly overlap
 function drawMap(){const f=F();pLook.classList.toggle('live',!!mineUntil());none.style.display=joined()&&!f.sports.length?'':'none';
   pCount.style.display=joined()&&lastLoad&&f.sports.length?'':'none';pCount.textContent=`${people.length} within ${f.km} km`;layer.clearLayers();if(!joined()){if(ring){ring.remove();ring=null}return}
-  const sets=[];for(const p of people){const q=home.m.latLngToLayerPoint([+p.lat,+p.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<46);s?s.a.push(p):sets.push({q,a:[p]})}
-  for(const s of sets){const f=avatar(s.a[0]);f.classList.add('pin');const w=el('div','pinw',f);if(s.a.length>1)w.append(el('i','cnt',String(s.a.length)));else if(s.a[0].wants[0]&&known(s.a[0].wants[0].s)){const i=svgOf(s.a[0].wants[0].s);i.classList.add('cnt','spo');w.append(i)}
-    L.marker([+s.a[0].lat,+s.a[0].lon],{icon:L.divIcon({className:'',html:w,iconSize:[52,52]}),title:s.a.map(p=>p.name).join(', '),alt:s.a[0].name}).on('click',()=>{if(s.a.length>1){group=s.a;go('group')}else openPerson(s.a[0])}).addTo(layer)}}
+  const sets=[];for(const p of people){const q=home.m.latLngToLayerPoint([+p.lat,+p.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<54);s?s.a.push(p):sets.push({q,a:[p]})}
+  for(const s of sets){const n=s.a.length,many=n>1,w=el('div',many?'many':'pinw');
+    if(many){const k=Math.min(n,4),[d,r,turn]=PACK[k];for(let i=0;i<k;i++){const f=n>4&&i===3?el('i','more','+'+(n-3)):avatar(s.a[i]),t=turn+i*2*Math.PI/k;f.style.cssText+=`;--d:${d}px;left:${29+r*Math.sin(t)-d/2}px;top:${29-r*Math.cos(t)-d/2}px`;w.append(f)}}else{const f=avatar(s.a[0]);f.classList.add('pin');w.append(f)} // several people close together: one circle with their small photos
+    const at=k=>s.a.reduce((t,p)=>t+ +p[k],0)/n,z=many?58:52;
+    L.marker([at('lat'),at('lon')],{icon:L.divIcon({className:'',html:w,iconSize:[z,z]}),title:s.a.map(p=>p.name).join(', '),alt:many?`${n} people`:s.a[0].name}).on('click',()=>{if(many){group=s.a;go('group')}else openPerson(s.a[0])}).addTo(layer)}}
 home.m.on('zoomend',drawMap);
 function fit(){if(ring){follow(home,false);home.m.fitBounds(ring.getBounds(),{paddingTopLeft:[8,64],paddingBottomRight:[8,8]})}}
 const line=(p,sub,...right)=>{const d=el('div','',el('b','',p.name),el('span','',sub)),b=btn('user','',null);b.append(avatar(p),d,...right);return b};
-function drawGroup(){$('groupList').textContent='';for(const p of group||[]){const b=line(p,`${p.wants.filter(w=>known(w.s)).map(w=>look(w.s).name).join(', ')}, about ${p.km} km away`);b.onclick=()=>openPerson(p);$('groupList').append(b)}}
+// everyone in the circle, each with the sports you both look for
+function drawGroup(){const mine=F().sports,l=[...group||[]].sort((a,b)=>a.km-b.km);$('groupList').textContent='';$('groupN').textContent=`${l.length} people here`;
+  for(const p of l){const b=line(p,`About ${p.km} km away`);for(const w of p.wants.filter(w=>known(w.s)&&mine.includes(w.s)))b.children[1].append(el('div','gw',svgOf(w.s),el('span','',el('b','',look(w.s).name),wantText(w))));b.onclick=()=>openPerson(p);$('groupList').append(b)}}
 
 // ---- looking for: every change is saved at once
 let changed=false;
@@ -71,7 +76,7 @@ $('lGo').onclick=()=>history.back();
 window.socialOff=()=>joined()&&store.get('looking',null)?rpc('stop_looking').catch(()=>{}):Promise.resolve();
 
 // ---- feedback
-$('fbGo').onclick=async e=>{const t=$('fbText').value.trim();if(!t){toast('Write something first.');$('fbText').focus();return}e.target.disabled=true;try{await rpc('send_feedback',{p_message:t,p_app:`${VERSION} ${Native.web?'web':'Android'}`});$('fbText').value='';history.back();toast('Thank you for your feedback.')}catch(x){oops(x)}finally{e.target.disabled=false}};
+$('fbGo').onclick=async e=>{const t=$('fbText').value.trim();if(!t){toast('Write something first.');$('fbText').focus();return}e.target.disabled=true;try{await rpc('send_feedback',{p_message:t,p_app:`${VERSION} ${Native.web?'web':Native.ios?'iPhone':'Android'}`});$('fbText').value='';history.back();toast('Thank you for your feedback.')}catch(x){oops(x)}finally{e.target.disabled=false}};
 async function drawFeeds(){const c=$('feeds');c.textContent='';try{const a=await api('GET','feedback?select=name,email,message,app,created_at&order=id.desc&limit=100');if(!a.length)return;const d=el('details','',el('summary','',`Feedback (${a.length})`));for(const f of a)d.append(el('div','setcard',el('b','',f.name),el('p','note',`${f.email||''}, ${when(f.created_at)}, ${f.app}`),el('p','',f.message)));c.append(d)}catch{}}
 
 // ---- a person
@@ -81,12 +86,12 @@ async function drawPerson(){const id=P.id;paint();try{const d=await rpc('person'
   function paint(){face($('oFace'),{name:P.name,photo:P.photo||P.thumb});$('oName').textContent=P.name;$('oBio').textContent=P.bio||'';$('oKm').textContent=P.km?`About ${P.km} km away`:'';$('oNoteT').textContent=P.note||'';$('oNoteT').style.display=P.note?'':'none';
     $('oWants').textContent='';for(const w of (P.wants||[]).filter(w=>known(w.s)))$('oWants').append(el('div','want',svgOf(w.s),el('div','',el('b','',look(w.s).name),el('span','',wantText(w)))));$('oHead').style.display=P.wants?.length?'':'none';
     const a=$('oAct');a.textContent='';const act=(f,t)=>async()=>{try{const r=await f();if(t)toast(t);if(typeof r==='string')P.rel=r;drawPerson();inbox()}catch(e){oops(e)}};
-    if(P.rel==='accepted')a.append(btn('main','Message',()=>openChat(P)),btn('','Stop following',act(async()=>{await rpc('unfollow',{who:id});return'none'},'You are no longer connected.')));
+    if(P.rel==='accepted')a.append(btn('main','Message',()=>openChat(P)),btn('','Remove buddy',act(async()=>{await rpc('unfollow',{who:id});return'none'},'Removed from your buddies.')));
     else if(P.rel==='asked')a.append(el('p','note','Request sent. You can write when they accept.'),btn('','Take back request',act(async()=>{await rpc('unfollow',{who:id});return'none'})));
-    else if(P.rel==='asks')a.append(el('p','note',`${P.name} wants to follow you. If you accept, you can write to each other.`),btn('main','Accept',act(async()=>{await rpc('answer',{who:id,yes:true});return'accepted'},'You can write to each other now.')),btn('','Decline',act(async()=>{await rpc('answer',{who:id,yes:false});return'gone'})));
+    else if(P.rel==='asks')a.append(el('p','note',`${P.name} wants to be your buddy. If you accept, you can write to each other.`),btn('main','Accept',act(async()=>{await rpc('answer',{who:id,yes:true});return'accepted'},`You and ${P.name} are buddies now.`)),btn('','Decline',act(async()=>{await rpc('answer',{who:id,yes:false});return'gone'})));
     else if(P.rel==='blocked')a.append(btn('','Unblock',act(async()=>{await rpc('set_block',{who:id,yes:false});return'none'},'Unblocked.')));
     else if(P.rel==='gone')a.append(el('p','note','This person is not looking for partners now.'));
-    else a.append(btn('main','Follow',act(()=>rpc('follow',{who:id}),'Request sent.')));
+    else a.append(btn('main','Add buddy',act(()=>rpc('follow',{who:id}),'Request sent.')));
     $('oBlock').style.display=P.rel==='blocked'?'none':'';$('oBlock').textContent='Block';$('oBlock').dataset.sure=''}}
 $('oBlock').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sure? Tap again to block';return}try{await rpc('set_block',{who:P.id,yes:true});people=people.filter(p=>p.id!==P.id);toast('Blocked. You will not see each other.');P.rel='blocked';drawPerson();inbox()}catch(x){oops(x)}};
 $('oReport').onclick=()=>go('report');
@@ -97,15 +102,29 @@ function drawReport(){R0??={why:''};$('repWho').textContent=`Report ${P.name}`;$
 $('repGo').onclick=async()=>{try{await rpc('report',{who:P.id,p_reason:R0.why,p_note:$('repNote').value.trim().slice(0,500),with_messages:$('repMsg').checked});R0=null;$('repNote').value='';history.back();toast('Thank you. The admin will look at it.')}catch(e){oops(e)}};
 
 // ---- people and messages
+// Who accepted me? This phone remembers whom I asked; when one of them turns up as a buddy, that is news until it was seen.
+const newsGet=()=>{const n=store.get('news',{});return n.uid===me()?.uid?n:{uid:me()?.uid,asked:[],a:[]}};
+function news(){const n=newsGet(),ok=new Set(box.filter(x=>x.rel==='accepted').map(x=>x.id)),fresh=box.filter(x=>x.rel==='accepted'&&n.asked.includes(x.id));
+  n.a=[...fresh.map(x=>({id:x.id,at:Date.now()})),...n.a.filter(y=>ok.has(y.id)&&!fresh.some(x=>x.id===y.id))].slice(0,20);n.asked=box.filter(x=>x.rel==='asked').map(x=>x.id);store.set('news',n);
+  if(fresh.length&&!isOn('people'))toast(fresh.length>1?`${fresh.length} people accepted you.`:`${fresh[0].name} accepted you. You can write now.`)}
 let box=[];const when=t=>{const d=new Date(t);return d.toDateString()===new Date().toDateString()?hm(d):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
-async function inbox(){if(!joined())return badge(0);try{box=await rpc('inbox');badge(box.reduce((n,x)=>n+(x.unread||0)+(x.rel==='asks'?1:0),0));if(isOn('people'))paintPeople()}catch{}}
+async function inbox(){if(!joined())return badge(0);try{box=await rpc('inbox');news();count();if(isOn('people'))paintPeople();if(isOn('profile')||isOn('buds'))paintBuds()}catch{}}
+const count=()=>badge(box.reduce((n,x)=>n+(x.unread||0)+(x.rel==='asks'?1:0),0)+newsGet().a.filter(y=>!y.seen).length);
 function badge(n){$('msgN').textContent=n>9?'9+':n||'';$('msgN').style.display=n?'':'none'}
 function paintPeople(){const c=$('peopleList');c.textContent='';const part=(t,a,f)=>{if(a.length){c.append(el('h2','',t));a.forEach(x=>c.append(f(x)))}},of=r=>box.filter(x=>x.rel===r);
-  part('Requests',of('asks'),x=>{const b=line(x,'Wants to follow you');b.onclick=()=>openPerson(x);return b});
-  part('Messages',of('accepted'),x=>{const b=line(x,x.last?(x.last_mine?'You: ':'')+x.last:'Say hello',x.unread?el('i','cnt in',String(x.unread)):el('span','at',x.last?when(x.last_at):''));b.onclick=()=>openChat(x);return b});
+  const nw=newsGet();part('New',nw.a.map(y=>box.find(x=>x.id===y.id&&x.rel==='accepted')).filter(Boolean),x=>{const b=line(x,'Accepted you. Say hello!',el('i','cnt in ok','✓'));b.onclick=()=>openChat(x);return b});
+  if(nw.a.some(y=>!y.seen)){nw.a.forEach(y=>y.seen=1);store.set('news',nw);count()}
+  part('Requests',of('asks'),x=>{const b=line(x,'Wants to be your buddy');b.onclick=()=>openPerson(x);return b});
+  part('Messages',of('accepted').filter(x=>x.last||!nw.a.some(y=>y.id===x.id)),x=>{const b=line(x,x.last?(x.last_mine?'You: ':'')+x.last:'Say hello',x.unread?el('i','cnt in',String(x.unread)):el('span','at',x.last?when(x.last_at):''));b.onclick=()=>openChat(x);return b});
   part('Waiting for an answer',of('asked'),x=>{const b=line(x,'Request sent');b.onclick=()=>openPerson(x);return b});
   part('Blocked',of('blocked'),x=>{const b=line(x,'Tap to unblock');b.onclick=()=>openPerson(x);return b});
-  if(!box.length)c.append(el('p','note','No one here yet. Find people on the map and follow them.'))}
+  if(!box.length)c.append(el('p','note','No one here yet. Find people on the map and add them as buddies.'))}
+// buddies: both sides said yes. Only you see this list.
+function paintBuds(){const a=box.filter(x=>x.rel==='accepted').sort((p,q)=>p.name.localeCompare(q.name)),b=$('pBuds');b.style.display=joined()?'':'none';b.textContent='';
+  b.append(el('b','','Buddies'),el('span','stack',...a.slice(0,4).map(avatar)),el('i','num',String(a.length)));
+  const c=$('budList');c.textContent='';$('budN').textContent=a.length?`Buddies (${a.length})`:'Buddies';for(const x of a){const l=line(x,'Tap to see the profile');l.onclick=()=>openPerson(x);const m=btn('write','Message',()=>openChat(x));c.append(el('div','bud',l,m))}
+  if(!a.length)c.append(el('p','note','No buddies yet. Tap someone on the map and choose "Add buddy". When they accept, they appear here.'))}
+$('pBuds').onclick=()=>go('buds');
 $('msgBtn').onclick=()=>gate(()=>go('people'));
 let C=null,msgs=[];
 function openChat(p){C=p;msgs=[];go('chat')}
@@ -123,7 +142,7 @@ async function drawReports(){const c=$('reports');c.textContent='';try{const a=a
   for(const r of a){const d=el('div','setcard',el('b','',`${r.target_name}: ${WHY[r.reason]||r.reason}`),el('p','note',`From ${r.reporter_name||'a deleted user'}, ${when(r.created_at)}`),r.note?el('p','',r.note):null,...r.messages.map(m=>el('p','note',`${m.mine?r.reporter_name||'Reporter':r.target_name}: ${m.body}`)));d.append(btn('','Mark as done',async()=>{try{await rpc('close_report',{p_id:r.id});drawReports()}catch(e){oops(e)}}));c.append(d)}}catch{}}
 
 window.onScreen=id=>{if(id!=='report')R0=null;
-  if(id==='home'){drawMap();if(changed){changed=false;people=[];setTimeout(async()=>{await load(true);fit()},300)}else setTimeout(()=>load(),50);inbox()}if(id==='look')drawLook();if(id==='group')drawGroup();if(id==='people'){paintPeople();inbox()}if(id==='admin'){drawReports();drawFeeds()}
+  if(id==='home'){drawMap();if(changed){changed=false;people=[];setTimeout(async()=>{await load(true);fit()},300)}else setTimeout(()=>load(),50);inbox()}if(id==='look')drawLook();if(id==='group')drawGroup();if(id==='people'){paintPeople();inbox()}if(id!=='people'&&store.get('news',null)?.a?.some(y=>y.seen)){const n=newsGet();n.a=n.a.filter(y=>!y.seen);store.set('news',n)}if(id==='profile'||id==='buds'){paintBuds();inbox()}if(id==='admin'){drawReports();drawFeeds()}
   if(id==='person'||id==='report'||id==='chat'){if(!(id==='chat'?C:P)){show('home');return}}
   if(id==='person')drawPerson();if(id==='report')drawReport();if(id==='chat'){$('cName').textContent=C.name;face($('cFace'),{name:C.name,photo:C.photo||C.thumb});$('msgs').textContent='';msgs=[];pull()}
   if(id==='join'){$('jAge').checked=$('jOk').checked=false;$('jGo').disabled=true}};
