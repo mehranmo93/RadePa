@@ -1,4 +1,4 @@
-const VERSION='3.8';
+const VERSION='4.0';
 const $=i=>document.getElementById(i),txt=String;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const clock=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),p=n=>String(n).padStart(2,'0');return(h?h+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60)};
