@@ -30,7 +30,7 @@ let after=null;
 // Signed in, and agreed to be visible to others? Only then go on.
 function gate(next){if(!sess()||!me()?.uid){toast('Sign in first to find partners.');openReg(me()?{...EMPTY,...me()}:draft,1);return}if(!me().social){after=next;go('join');return}next()}
 $('jAge').onchange=$('jOk').onchange=()=>$('jGo').disabled=!($('jAge').checked&&$('jOk').checked);
-$('jGo').onclick=async()=>{const now=new Date().toISOString();try{await api('PATCH',`profiles?id=eq.${sess().uid}`,{social_at:now},'return=minimal');store.set('profile',{...me(),social:now});history.back();const f=after;after=null;setTimeout(()=>{changed=true;load(true);f?.()},250)}catch(e){oops(e)}};
+$('jGo').onclick=async()=>{const now=new Date().toISOString();try{await api('PATCH',`profiles?id=eq.${sess().uid}`,{social_at:now,stats_on:true},'return=minimal');store.set('profile',{...me(),social:now,stats:true});history.back();const f=after;after=null;setTimeout(()=>{changed=true;load(true);f?.()},250)}catch(e){oops(e)}};
 
 // ---- the map
 // Your sports decide both sides: whom you see, and who sees you. Until you change them they are the sports in your profile. At most 3.
@@ -48,24 +48,28 @@ async function publish(force){if(!joined()||tr||posting)return;const f=F(),l=min
     // A database without the 'sports_make_you_visible' change refuses sports with no level: then show the ones that have it.
     const u=await send(wants).catch(e=>{const full=wants.filter(w=>Object.keys(w).length>1);if(e.status===400&&full.length&&full.length<wants.length)return send(full);throw e});store.set('looking',{uid:me().uid,wants,note:f.note,until:Date.parse(u),key,place:at,at:Date.now()})}
   catch(e){if(e.status)console.warn('publish',e.status,e.msg)}finally{posting=false;pLook.classList.toggle('live',!!mineUntil())}}
-const pills=el('div','pills'),pLook=btn('pill','Looking for',()=>gate(()=>go('look'))),pCount=btn('pill','',()=>fit());
+const pills=el('div','pills'),pLook=$('tLook');
 const fb=btn('pill','Feedback',()=>{if(!sess()||!me()?.uid){toast('Sign in first to send feedback.');openReg(me()?{...EMPTY,...me()}:draft,1);return}go('feedback')});fb.id='fbBtn';
-const none=btn('empty','',()=>gate(()=>go('look')));none.append(el('b','','No sport picked'),el('span','','Pick a sport in "Looking for". Then you see people on the map, and they see you.'));
-const pEv=btn('pill','Events',()=>gate(()=>go('events'))),evN=el('i','cnt in');evN.style.display='none';pEv.append(evN);
-pills.append(pLook,pCount,pEv);$('m1').append(pills,fb,none);for(const x of[pills,fb,none])L.DomEvent.disableClickPropagation(x);
+const none=btn('empty','',()=>gate(()=>go('look')));none.append(el('b','','No sport picked'),el('span','','Pick a sport in Search. Then you see people on the map, and they see you.'));
+const evN=$('evN');pLook.onclick=()=>gate(()=>toTab('look'));$('tRoute').onclick=()=>gate(()=>{toTab('home','route');showRoutes()});$('tEv').onclick=()=>gate(()=>toTab('events'));
+const pRts=el('div','pills2');
+pills.append(pRts);$('m1').append(pills,fb,none);for(const x of[pills,fb,none])L.DomEvent.disableClickPropagation(x);
 const layer=L.layerGroup().addTo(home.m);let ring=null,people=[],busy=false,lastLoad=0,group=null;
 async function load(force){if(!joined()||busy||tr||(!force&&(document.hidden||!isOn('home')||Date.now()-lastLoad<60000)))return;const p=place();if(!p)return;const f=F();await publish(force);loadEv(p,f);if(!f.sports.length){people=[];lastLoad=Date.now();ring?.remove();ring=null;drawMap();return}busy=true;lastLoad=Date.now();
   try{const got=await rpc('nearby2',{p_lat:p[0],p_lon:p[1],p_km:f.km,p_sports:f.sports});await pics.fill(got,redraw);people=got;if(ring)ring.remove();ring=L.circle(p,{radius:f.km*1000,color:'#1b1d1c',weight:2,dashArray:'6 8',fill:false,interactive:false}).addTo(home.m)}
   catch(e){if(e.status&&force)oops(e)}finally{busy=false;drawMap()}}
 const PACK={2:[33,10,-Math.PI/4],3:[28,12.5,0],4:[26,14,-Math.PI/4]}; // photo size, distance from the middle, turn: the photos partly overlap
-function drawMap(){const f=F();pLook.classList.toggle('live',!!mineUntil());none.style.display=joined()&&!f.sports.length?'':'none';
-  pCount.style.display=joined()&&lastLoad&&f.sports.length?'':'none';pCount.textContent=`${people.length} within ${f.km} km`;layer.clearLayers();if(!joined()){if(ring){ring.remove();ring=null}return}
-  const sets=[];for(const p of people){const q=home.m.latLngToLayerPoint([+p.lat,+p.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<54);s?s.a.push(p):sets.push({q,a:[p]})}
+// Zoomed out, photos and event icons shrink step by step to half the width (a quarter of the area). The part you can tap stays at least 36 px.
+const sizeK=()=>Math.min(1,Math.max(.5,.5+(home.m.getZoom()-8)/12));
+const scaled=(w,k,bw,bh,low,up=0)=>{const W=Math.max(36,bw*k),H=Math.max(36,bh*k);w.classList.add('zk');w.classList.toggle('sm',k<.8);w.style.cssText+=`;left:${(W-bw)/2}px;top:${low?H-bh:(H-bh)/2}px;transform:scale(${k});transform-origin:50% ${low?100:50}%`;return L.divIcon({className:'',html:w,iconSize:[W,H],iconAnchor:[W/2,(low?H:H/2)+up]})};
+function drawMap(){const f=F();pLook.classList.toggle('live',!!mineUntil());none.style.display=joined()&&!rtOn&&!f.sports.length?'':'none';
+  if(rtOn&&!pRts.children.length)rtChips();pRts.style.display=rtOn?'':'none';layer.clearLayers();if(!joined()){if(ring){ring.remove();ring=null}return}if(rtOn)return;
+  const zk=sizeK(),sets=[];for(const p of people){const q=home.m.latLngToLayerPoint([+p.lat,+p.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<54*zk);s?s.a.push(p):sets.push({q,a:[p]})}
   for(const s of sets){const n=s.a.length,many=n>1,w=el('div',many?'many':'pinw');
     if(many){const k=Math.min(n,4),[d,r,turn]=PACK[k];for(let i=0;i<k;i++){const f=n>4&&i===3?el('i','more','+'+(n-3)):avatar(s.a[i]),t=turn+i*2*Math.PI/k;f.style.cssText+=`;--d:${d}px;left:${29+r*Math.sin(t)-d/2}px;top:${29-r*Math.cos(t)-d/2}px`;w.append(f)}}else{const f=avatar(s.a[0]);f.classList.add('pin');w.append(f)} // several people close together: one circle with their small photos
     const at=k=>s.a.reduce((t,p)=>t+ +p[k],0)/n,z=many?58:52;
-    L.marker([at('lat'),at('lon')],{icon:L.divIcon({className:'',html:w,iconSize:[z,z]}),title:s.a.map(p=>p.name).join(', '),alt:many?`${n} people`:s.a[0].name}).on('click',()=>{if(many){group=s.a;go('group')}else openPerson(s.a[0])}).addTo(layer)}}
-home.m.on('zoomend',()=>{drawMap();drawPins()});
+    L.marker([at('lat'),at('lon')],{icon:scaled(w,zk,z,z),title:s.a.map(p=>p.name).join(', '),alt:many?`${n} people`:s.a[0].name}).on('click',()=>{if(many){group=s.a;go('group')}else openPerson(s.a[0])}).addTo(layer)}}
+home.m.on('zoomend',()=>{drawMap();drawPins();drawRoutes()});
 function fit(){if(ring){follow(home,false);home.m.fitBounds(ring.getBounds(),{paddingTopLeft:[8,64],paddingBottomRight:[8,8]})}}
 const line=(p,sub,...right)=>{const d=el('div','',el('b','',p.name),el('span','',sub)),b=btn('user','',null);b.append(avatar(p),d,...right);return b};
 // everyone in the circle, each with the sports you both look for
@@ -84,18 +88,33 @@ function drawLook(){const f=F();if(document.activeElement!==$('lNote'))$('lNote'
   $('lHead').style.display=$('lMore').style.display=f.sports.length?'':'none';$('lMiss').textContent=miss.length?`Still missing: ${miss.join(', ')}. Pick your ${miss.length>1?'levels':'level'} so others know if you fit.`:''}
 $('fKm').oninput=e=>{changed=true;saveF({km:+e.target.value});$('fKmT').textContent=`${e.target.value} km`};
 $('lNote').oninput=e=>{changed=true;saveF({note:e.target.value.trim()})};
-$('lGo').onclick=()=>history.back();
+$('lGo').onclick=()=>toTab('home');
 window.socialOff=()=>joined()&&store.get('looking',null)?rpc('stop_looking').catch(()=>{}):Promise.resolve();
 
 // ---- feedback
 $('fbGo').onclick=async e=>{const t=$('fbText').value.trim();if(!t){toast('Write something first.');$('fbText').focus();return}e.target.disabled=true;try{await rpc('send_feedback',{p_message:t,p_app:`${VERSION} ${Native.web?'web':Native.ios?'iPhone':'Android'}`});$('fbText').value='';history.back();toast('Thank you for your feedback.')}catch(x){oops(x)}finally{e.target.disabled=false}};
 async function drawFeeds(){const c=$('feeds');c.textContent='';try{const a=await api('GET','feedback?select=name,email,message,app,created_at&order=id.desc&limit=100');if(!a.length)return;const d=el('details','',el('summary','',`Feedback (${a.length})`));for(const f of a)d.append(el('div','setcard',el('b','',f.name),el('p','note',`${f.email||''}, ${when(f.created_at)}, ${f.app}`),el('p','',f.message)));c.append(d)}catch{}}
 
+// ---- totals on a profile: per sport the icon, the distance so far, and a bar for how many days a week
+const TRACKED=['run','walk','bike','hike'],WK=6048e5;
+const often=w=>{const n=Math.round(w*2)/2;return!w?'Not in the last 4 weeks':w<1?'Less than 1 a week':`${n} a week`};
+function weekBar(s,w,set){const b=el('div','wk');b.style.setProperty('--c',look(s).color);for(let i=1;i<=7;i++){const f=el('i');f.style.width=`${Math.round(Math.min(1,Math.max(0,w-i+1))*100)}%`;const c=el(set?'button':'span','',f);if(set){c.onclick=()=>set(i);c.ariaLabel=`${look(s).name}: ${i} a week`;c.ariaPressed=i===w}b.append(c)}return b}
+function statRow(x,set){const t=x.d!=null,top=el('div','',el('b','',t?`${x.d<99950?(x.d/1000).toFixed(1):Math.round(x.d/1000)} km`:x.w?often(x.w):'How often?'),t?el('span','',often(x.w)):'');const r=el('div','stat',svgOf(x.s),el('div','',top,weekBar(x.s,x.w,set)));r.role='group';r.ariaLabel=look(x.s).name;return r}
+// the same numbers as the server works out for others
+function myStats(){const now=Date.now(),by={};for(const r of myRuns()){const s=sp(r),t=by[s]??={s,d:0,t0:now,days:new Set()};t.d+=r.dist;t.t0=Math.min(t.t0,+r.id);if(+r.id>now-4*WK)t.days.add(Math.floor(r.id/864e5))}
+  return Object.values(by).map(t=>({s:t.s,d:t.d,w:t.days.size/Math.min(4,Math.max(1,Math.ceil((now-t.t0)/WK)))})).sort((a,b)=>b.d-a.d)}
+const saveMine=async c=>{const old=me();store.set('profile',{...old,...c});drawMine();try{await api('PATCH',`profiles?id=eq.${sess().uid}`,{...'stats'in c?{stats_on:c.stats}:{},...'week'in c?{weekly:c.week}:{}},'return=minimal')}catch(e){store.set('profile',{...me(),stats:old.stats,week:old.week});drawMine();oops(e)}};
+window.drawMine=()=>{const p=me(),c=$('pStats');c.style.display=joined()?'':'none';if(!joined())return;c.textContent='';const other=p.sports.filter(s=>!TRACKED.includes(s)),wk=p.week||{},a=myStats();
+  const i=el('input');i.type='checkbox';i.id='pShow';i.checked=!!p.stats;i.onchange=()=>saveMine({stats:i.checked});const l=el('label','sw1',el('b','','Others see this on my profile'),i);l.htmlFor='pShow';
+  c.append(l,...a.map(x=>statRow(x)),...other.map(s=>statRow({s,w:wk[s]||0},n=>saveMine({week:{...wk,[s]:n}}))));if(other.length)c.append(el('p','note','Tap a bar to say how many days a week you train.'));if(!a.length&&!other.length)c.append(el('p','note','Record an activity and it shows up here.'))};
+// people who joined before this existed are asked once; until they say yes, others see nothing
+function askStats(){if($('askS')||!joined()||me().stats!=null||tr)return;const done=v=>{d.remove();saveMine({stats:v})},d=el('div','',el('div','sheet',el('h1','','Show your totals?'),el('p','note','Others can see your total distance and how many days a week you train. They do not see where or when. You can change this in your profile.'),btn('main','Show my totals',()=>done(true)),btn('text','Not now',()=>done(false))));d.id='askS';document.body.append(d)}
+
 // ---- a person
 let P=null;
 function openPerson(p){P={...P?.id===p.id?P:{},...p};go('person')}
 async function drawPerson(){const id=P.id;paint();try{const c=await pics.photo(id),d=await rpc('person2',{who:id,have:c?.v??null});if(d?.photo)pics.keepPhoto(id,d.v,d.photo);else if(d&&c&&d.v===c.v)d.photo=c.d;if(P?.id!==id)return;if(!d){P={...P,wants:[],note:'',rel:P.rel==='blocked'?'blocked':'gone'}}else P={...P,...d};paint()}catch(e){oops(e)}
-  function paint(){face($('oFace'),{name:P.name,photo:P.photo||P.thumb});$('oName').textContent=P.name;$('oBio').textContent=P.bio||'';$('oKm').textContent=P.km?`About ${P.km} km away`:'';$('oNoteT').textContent=P.note||'';$('oNoteT').style.display=P.note?'':'none';
+  function paint(){face($('oFace'),{name:P.name,photo:P.photo||P.thumb});$('oName').textContent=P.name;$('oBio').textContent=P.bio||'';const st=(P.stats||[]).filter(x=>known(x.s));$('oStats').textContent='';$('oStats').style.display=st.length?'':'none';$('oStats').append(...st.map(x=>statRow(x)));$('oKm').textContent=P.km?`About ${P.km} km away`:'';$('oNoteT').textContent=P.note||'';$('oNoteT').style.display=P.note?'':'none';
     $('oWants').textContent='';for(const w of (P.wants||[]).filter(w=>known(w.s)))$('oWants').append(el('div','want',svgOf(w.s),el('div','',el('b','',look(w.s).name),el('span','',wantText(w)))));$('oHead').style.display=P.wants?.length?'':'none';
     const a=$('oAct');a.textContent='';const act=(f,t)=>async()=>{try{const r=await f();if(t)toast(t);if(typeof r==='string')P.rel=r;drawPerson();inbox()}catch(e){oops(e)}};
     if(P.rel==='accepted')a.append(btn('main','Message',()=>openChat(P)),btn('','Remove buddy',act(async()=>{await rpc('unfollow',{who:id});return'none'},'Removed from your buddies.')));
@@ -137,7 +156,7 @@ function paintBuds(){const a=box.filter(x=>x.rel==='accepted').sort((p,q)=>p.nam
   const c=$('budList');c.textContent='';$('budN').textContent=a.length?`Buddies (${a.length})`:'Buddies';for(const x of a){const l=line(x,'Tap to see the profile');l.onclick=()=>openPerson(x);const m=btn('write','Message',()=>openChat(x));c.append(el('div','bud',l,m))}
   if(!a.length)c.append(el('p','note','No buddies yet. Tap someone on the map and choose "Add buddy". When they accept, they appear here.'))}
 $('pBuds').onclick=()=>go('buds');
-$('msgBtn').onclick=()=>gate(()=>go('people'));
+$('msgBtn').onclick=()=>gate(()=>toTab('people'));
 let C=null,msgs=[];
 function openChat(p){C=p;msgs=[];go('chat')}
 async function pull(){if(!C||!isOn('chat')||document.hidden)return;const id=C.id,my=sess()?.uid;if(!my)return;const last=msgs.at(-1)?.id||0;
@@ -160,16 +179,16 @@ async function loadEv(p,f){const sports=[...new Set([...f.sports,...mine.map(e=>
   try{const a=await rpc('events_near',{p_lat:p[0],p_lon:p[1],p_km:f.km,p_sports:sports});near=a.filter(e=>known(e.sport)&&(e.joined||f.sports.includes(e.sport)));drawPins();if(isOn('events'))drawEvents()}catch{}}
 async function myEvents(){if(!joined())return;try{mine=(await rpc('my_events')).filter(e=>known(e.sport));evBadge();if(isOn('events'))drawEvents()}catch{}}
 function evBadge(){const n=mine.reduce((t,e)=>t+e.unread,0);evN.textContent=n>9?'9+':n||'';evN.style.display=n?'':'none'}
-const evPin=(e,more)=>{const w=el('div','evpin'+(e.joined?' in':''),svgOf(e.sport),el('b','',more?`${more} events`:tag(e.at)));return w};
-function drawPins(){evLayer.clearLayers();pEv.style.display=joined()?'':'none';if(!joined())return;const sets=[];
-  for(const e of near){const q=home.m.latLngToLayerPoint([+e.lat,+e.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<50);s?s.a.push(e):sets.push({q,a:[e]})}
-  for(const s of sets){const e=s.a[0],n=s.a.length;L.marker([+e.lat,+e.lon],{icon:L.divIcon({className:'',html:evPin(e,n>1?n:0),iconSize:[84,70],iconAnchor:[42,70]}),zIndexOffset:500,alt:n>1?`${n} events`:`${look(e.sport).name} event`}).on('click',()=>n>1?go('events'):openEvent(e)).addTo(evLayer)}}
+const evPin=(e,more)=>{const w=el('div','evpin'+(e.joined?' in':''),svgOf(e.sport),el('b','',more?`${more} events`:tag(e.at)),more?el('i','evn',String(more)):null);return w};
+function drawPins(){evLayer.clearLayers();if(!joined()||rtOn)return;const zk=sizeK(),sets=[];
+  for(const e of near){const q=home.m.latLngToLayerPoint([+e.lat,+e.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<50*zk);s?s.a.push(e):sets.push({q,a:[e]})}
+  for(const s of sets){const e=s.a[0],n=s.a.length;L.marker([+e.lat,+e.lon],{icon:zk<.8?scaled(evPin(e,n>1?n:0),zk,46,46,true,24*zk):scaled(evPin(e,n>1?n:0),zk,84,70,true),zIndexOffset:500,alt:n>1?`${n} events`:`${look(e.sport).name} event`}).on('click',()=>n>1?go('events'):openEvent(e)).addTo(evLayer)}}
 const openEvent=e=>{EV=e;go('event')};
 const far=e=>{const n=place(),m=n&&e.lat!=null?L.latLng(n).distanceTo([+e.lat,+e.lon])/1000:null;return m==null?'':m<1.5?'near you':`about ${Math.round(m)} km away`};
 function drawEvents(){const c=$('evList');c.textContent='';const ids=new Set(mine.map(e=>e.id)),row=(e,sub,right)=>{const b=btn('user ev','',()=>openEvent(e));b.append(svgOf(e.sport),el('div','',el('b','',look(e.sport).name),el('span','',`${dayName(e.at)}, ${hm(e.at)}${e.weekly?', every week':''}`),el('span','',sub)),right||'');return b};
   if(mine.length)c.append(el('h2','','You are going'),...mine.map(e=>row(e,e.mine?`Your event, ${e.going} going`:`${e.going} going`,e.unread?el('i','cnt in',String(e.unread)):null)));
   const o=near.filter(e=>!ids.has(e.id));if(o.length)c.append(el('h2','','Near you'),...o.map(e=>row(e,[left(e),far(e)].filter(Boolean).join(', '))));
-  if(!mine.length&&!o.length)c.append(el('div','evnone',svgOf(F().sports[0]||'run'),el('b','','No events near you yet'),el('p','note',F().sports.length?'Make the first one. People who look for this sport see it on the map.':'Pick a sport in "Looking for" to see events, or make your own.')))}
+  if(!mine.length&&!o.length)c.append(el('div','evnone',svgOf(F().sports[0]||'run'),el('b','','No events near you yet'),el('p','note',F().sports.length?'Make the first one. People who look for this sport see it on the map.':'Pick a sport in Search to see events, or make your own.')))}
 const left=e=>e.spots==null?`${e.going} going`:e.going>=e.spots?'Full':`${e.spots-e.going} ${e.spots-e.going===1?'place':'places'} left`;
 $('evNew').onclick=()=>{N=null;go('newev')};
 // a small map inside a screen
@@ -200,17 +219,107 @@ $('nMin').oninput=e=>{N.min=+e.target.value;drawNew()};$('nSpots').oninput=e=>{N
 $('nGo').onclick=async()=>{const b=$('nGo'),c=nMap.getCenter().wrap(),n=N;b.disabled=true;try{const id=await rpc('event_create',{p_sport:n.sport,p_lat:c.lat,p_lon:c.lng,p_at:atOf().toISOString(),p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',p_weekly:n.weekly,p_spots:n.spots>20?null:n.spots,p_note:(n.note||'').trim()});
     N=null;EV={id,sport:n.sport};toast('Your event is on the map.');await myEvents();lastLoad=0;if(isOn('newev')){history.replaceState({id:'event'},'');show('event')}}catch(x){oops(x);b.disabled=false}};
 
+// ---- routes: only what people chose to share. The button "Route" shows them on the map instead of people and events.
+const RT=['run','walk','bike','hike'],rtLayer=L.layerGroup().addTo(home.m),lines=new Map();let rNear=[],rView=[],rMine=[],RV=null,RN=null,rAt=0,rGroup=null;
+// a line as short text (the usual "encoded polyline", about 1 m exact)
+const enc=a=>{let o='',y=0,x=0;const n=v=>{v=v<0?~(v<<1):v<<1;while(v>=32){o+=String.fromCharCode((32|v&31)+63);v>>=5}o+=String.fromCharCode(v+63)};for(const p of a){const Y=Math.round(p[0]*1e5),X=Math.round(p[1]*1e5);n(Y-y);n(X-x);y=Y;x=X}return o};
+const dec=s=>{const a=[];let i=0,y=0,x=0;const n=()=>{let r=0,k=0,c;do{c=s.charCodeAt(i++)-63;r|=(c&31)<<k;k+=5}while(c>=32&&i<s.length);return r&1?~(r>>1):r>>1};while(i<s.length){y+=n();x+=n();a.push([y/1e5,x/1e5])}return a};
+const official=r=>r.osm>0?'Official':'Trail'; // minus: a trail drawn on OpenStreetMap, not a signed route
+const kmT=m=>`${m<99950?(m/1000).toFixed(1):Math.round(m/1000)} km`,rate=r=>r.votes?`★ ${(+r.stars).toFixed(1)}`:r.osm?official(r):'New',votes=r=>r.votes?`${(+r.stars).toFixed(1)} from ${r.votes} ${r.votes===1?'rating':'ratings'}`:'Not rated yet';
+async function needLines(a){const need=a.map(r=>r.id).filter(i=>!lines.has(i));for(let i=0;i<need.length;i+=50)for(const x of await rpc('route_lines',{ids:need.slice(i,i+50)}))lines.set(x.id,dec(x.line))}
+// moving the map to another place shows the routes there
+let vAt=null,vT=0;home.m.on('moveend',()=>{clearTimeout(vT);if(rtOn&&joined())vT=setTimeout(viewRoutes,500)});
+async function viewRoutes(){if(!rtOn||!joined())return;const c=home.m.getCenter().wrap(),b=home.m.getBounds(),km=Math.min(200,Math.max(5,c.distanceTo(b.getNorthEast())/1000)),p=place();
+  if(home.m.getZoom()<7||(vAt&&c.distanceTo(vAt.c)/1000<vAt.km*.35&&km<vAt.km*1.5)||(!vAt&&p&&c.distanceTo(p)/1000+km<F().km&&rNear.length<120))return;const was=vAt;vAt={c,km};
+  try{const a=(await rpc('routes_near',{p_lat:round(c.lat),p_lon:round(c.lng),p_km:km})).filter(r=>RT.includes(r.sport));await needLines(a);rView=a;if(rtOn&&isOn('home'))drawRoutes()}catch{vAt=was}}
+let rBusy=null;const loadRoutes=()=>rBusy??=readRoutes().finally(()=>rBusy=null);
+async function readRoutes(){const p=place();if(!joined())return;rAt=Date.now();try{const[a,b]=await Promise.all([p?rpc('routes_near',{p_lat:p[0],p_lon:p[1],p_km:F().km}):[],rpc('my_routes')]);const ok=r=>RT.includes(r.sport);rNear=a.filter(ok);rMine=b.filter(ok);rtNews();
+    await needLines(rNear)}catch(e){rAt=0;if(isOn('home')||isOn('rts'))oops(e)}
+  drawRoutes();if(isOn('rts'))drawRts();if(isOn('profile'))paintSaved()}
+function paintSaved(){const n=rMine.length,b=$('pRoutes');b.style.display=joined()&&n?'':'none';b.lastChild.textContent=n}
+$('pRoutes').onclick=()=>{rGroup=null;go('rts')};
+function drawRoutes(){rtLayer.clearLayers();if(!rtOn||!joined())return;const zk=sizeK(),sets=[],w=zk<.8?3:5;
+  for(const r of rtShown()){const a=lines.get(r.id);if(a)rtLayer.addLayer(L.polyline(a,{color:'#fff',weight:w+4,opacity:.9,interactive:false})).addLayer(L.polyline(a,{color:look(r.sport).color,weight:w}).on('click',()=>openRoute(r)))}
+  for(const r of rtShown()){const q=home.m.latLngToLayerPoint([+r.lat,+r.lon]),s=sets.find(s=>Math.hypot(s.q.x-q.x,s.q.y-q.y)<50*zk);s?s.a.push(r):sets.push({q,a:[r]})}
+  for(const s of sets){const r=s.a[0],n=s.a.length,e=el('div','evpin rt',svgOf(r.sport),el('b','',n>1?`${n} routes`:rate(r)),n>1?el('i','evn',String(n)):'');
+    L.marker([+r.lat,+r.lon],{icon:zk<.8?scaled(e,zk,46,46,true):scaled(e,zk,84,70,true),zIndexOffset:500,alt:n>1?`${n} routes`:r.name}).on('click',()=>{if(n>1){rGroup=s.a;go('rts')}else openRoute(r)}).addTo(rtLayer)}}
+const rtFor=()=>{const s=store.get('rtSport',null);return RT.includes(s)?s:null},rtAll=()=>[...rNear,...rView.filter(r=>!rNear.some(x=>x.id===r.id))],rtShown=()=>rtAll().filter(r=>!rtFor()||r.sport===rtFor());
+// the buttons stay the same ones, so the picked one can grow smoothly
+function rtChips(){if(!pRts.children.length)for(const s of RT){const b=btn('pill rs','',()=>{store.set('rtSport',rtFor()===s?null:s);rtChips();drawRoutes();if(!rtShown().length)noRoutes()});b.dataset.s=s;b.append(svgOf(s));b.ariaLabel=look(s).name;pRts.append(b)}
+  for(const b of pRts.children){const on=rtFor()===b.dataset.s;b.classList.toggle('on',on);b.ariaPressed=on}}
+const noRoutes=()=>toast(`No ${rtFor()?look(rtFor()).name.toLowerCase()+' ':''}routes near you yet. Record one and share it on the map.`);
+async function showRoutes(){if(!rtOn)return;rtChips();await loadRoutes();await viewRoutes();if(!rtOn||!rAt)return;
+  const a=rtShown();if(!a.length){noRoutes();return}
+  const b=home.m.getBounds();if(!a.some(r=>b.contains([+r.lat,+r.lon]))){follow(home,false);home.m.fitBounds(L.latLngBounds(a.slice(0,8).map(r=>[+r.lat,+r.lon])).extend(place()),{padding:[60,110],maxZoom:14})}}
+const openRoute=r=>{RV=r;go('rt')};
+function drawRts(){const c=$('rtsList');c.textContent='';const row=(r,sub)=>{const b=btn('user ev','',()=>openRoute(r));b.append(svgOf(r.sport),el('div','',el('b','',r.name),el('span','',`${kmT(r.dist)}, ${look(r.sport).name.toLowerCase()}`),el('span','',sub)),el('span','star1',r.votes?rate(r):''));return b},part=(t,a,f)=>{if(a.length)c.append(el('h2','',t),...a.map(r=>row(r,f(r))))};
+  const dst=r=>[r.osm?official(r):'',votes(r),far(r)].filter(Boolean).join(', ');if(rGroup){const ids=rGroup.map(r=>r.id);part('Here, best first',rtAll().filter(r=>ids.includes(r.id)).sort((a,b)=>(b.stars||0)-(a.stars||0)||b.votes-a.votes),dst);return}
+  part('Saved',rMine.filter(r=>r.saved&&!r.mine),dst);part('Shared by you',rMine.filter(r=>r.mine),r=>votes(r)+(r.saves?`, ${savedBy(r.saves)}`:''));
+  if(!c.children.length)c.append(el('div','evnone',svgOf('hike'),el('b','','No routes here yet'),el('p','note','Routes you save or share appear here.')))}
+// one route
+let vMap=null,vLay=null;
+const lay=(m,old,a,color,stay)=>{old?.remove();const g=L.layerGroup([L.polyline(a,{color:'#fff',weight:9}),L.polyline(a,{color,weight:5})]);for(const[p,t]of[[a.at(-1),'F'],[a[0],'S']])g.addLayer(L.marker(p,{interactive:false,icon:L.divIcon({className:'mk '+t,html:t,iconSize:[24,24]})}));g.addTo(m);if(stay)return g;m.invalidateSize();m.fitBounds(L.latLngBounds(a),{padding:[26,26],maxZoom:17,animate:false});return g};
+async function drawRoute(){const id=RV.id;$('vBody').style.visibility=RV.line?'':'hidden';$('vAct').textContent='';if(RV.line)paint();
+  const again=async()=>{const r=await rpc('route_get',{p_id:id});if(RV?.id!==id||!isOn('rt'))return;if(!r){gone();toast('This route is not shared any more.');history.back();return}RV=r;if(!r.osm)await pics.fill([r.owner],()=>{if(isOn('rt')&&RV===r)paint()});if(isOn('rt')&&RV===r)paint()};
+  const gone=()=>{rView=rView.filter(r=>r.id!==id);rNear=rNear.filter(r=>r.id!==id);rMine=rMine.filter(r=>r.id!==id);lines.delete(id);editRuns(r=>r.shared===id&&{...r,shared:undefined})};
+  try{await again()}catch(e){oops(e)}
+  function paint(){const r=RV,o=r.owner;$('vBody').style.visibility='';$('vIc').innerHTML=look(r.sport).svg;$('vName').textContent=r.name;$('vSub').textContent=`${kmT(r.dist)}, ${look(r.sport).name.toLowerCase()}${r.climb!=null?`, ${r.climb} m climb`:''}`;$('vNote').textContent=r.note;$('vNote').style.display=r.note?'':'none';
+    vMap??=small('m6');vLay=lay(vMap,vLay,dec(r.line),look(r.sport).color);
+    $('vVotes').textContent=votes(r);const st=$('vStars');st.textContent='';const on=r.mine?Math.round(r.stars||0):r.my_stars||0;for(let i=1;i<=5;i++){const b=btn('star'+(i<=on?' on':''),'★',async()=>{try{await rpc('route_rate',{p_id:id,p_stars:i});toast('Thank you for rating.');await again();rAt=0}catch(e){oops(e)}});b.ariaLabel=`${i} ${i===1?'star':'stars'}`;b.ariaPressed=i===on;b.disabled=r.mine;st.append(b)}
+    $('vTip').textContent=r.mine?'Others can rate your route.':r.my_stars?'Your rating. Tap to change it.':'Did you try it? Tap to rate.';
+    if(r.mine&&r.saves)$('vVotes').textContent+=`, ${savedBy(r.saves)}`;
+    const w=$('vOwner');w.textContent='';if(r.osm){const b=btn('user','',()=>Native.open(`https://www.openstreetmap.org/${r.osm>0?'relation':'way'}/${Math.abs(r.osm)}`)),m=$('tMap').firstElementChild.cloneNode(true);m.innerHTML=m.innerHTML.replace(/\btm(?=[123]\b)/g,'to');m.classList.add('osm');b.append(m,el('div','',el('b','',r.osm>0?'Official route':'Trail on the map'),el('span','','Data from OpenStreetMap contributors')));w.append(b)}else{const b=line({...o,name:r.mine?'You':o.name},`Shared ${new Date(r.at).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}`);b.onclick=()=>{if(!r.mine)openPerson({id:o.id,name:o.name,thumb:o.thumb})};w.append(b)}
+    const a=$('vAct');a.textContent='';const dir=btn(r.mine?'main':'','Directions',()=>Native.open(`https://www.google.com/maps/search/?api=1&query=${+r.lat},${+r.lon}`));
+    a.append(r.mine?dir:el('div','row',btn(r.saved?'':'main',r.saved?'Saved ✓':'Save',async()=>{try{await rpc('route_save',{p_id:id,yes:!r.saved});toast(r.saved?'Removed from your saved routes.':'Saved. Find it in your profile.');await again();rAt=0}catch(e){oops(e)}}),dir));
+    const d=$('vDel');d.style.display=r.can_remove?'':'none';d.textContent='Stop sharing this route';d.dataset.sure='';d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Sure? Tap again to remove it';return}try{await rpc('route_remove',{p_id:id});gone();RV=null;toast('Route removed.');history.back()}catch(e){oops(e)}}}}
+// ---- good news for people who shared: a small note on the map when others save or rate their route
+const savedBy=n=>`saved by ${n} ${n===1?'person':'people'}`,rNews=el('div','rnews');rNews.style.display='none';pills.prepend(rNews);let newsAt=0;
+function rtNews(){newsAt=Date.now();const seen=store.get('rtSeen',{}),a=rMine.filter(r=>r.mine).map(r=>({r,s:(r.saves||0)-(seen[r.id]?.s||0),v:r.votes-(seen[r.id]?.v||0)})).filter(x=>x.s>0||x.v>0).sort((x,y)=>y.s+y.v-x.s-x.v);
+  rNews.textContent='';rNews.style.display=a.length?'':'none';if(!a.length)return;const{r,s,v}=a[0],done=()=>{const m={};for(const x of rMine)if(x.mine)m[x.id]={s:x.saves||0,v:x.votes};store.set('rtSeen',m);rNews.style.display='none'};
+  const t=s>0?`${s} ${s===1?'person':'people'} saved your route`:`${v} new ${v===1?'rating':'ratings'} for your route`,b=btn('','',()=>{done();openRoute(r)}),x=btn('nx','✕',done);x.ariaLabel='Close';b.append(svgOf(r.sport),el('div','',el('b','',t),el('span','',`${r.name}${r.votes?`, ${rate(r)}`:''}`)));rNews.append(b,x)}
+setInterval(()=>{if(joined()&&!tr&&!document.hidden&&isOn('home')&&Date.now()-newsAt>6e5){newsAt=Date.now();rpc('my_routes').then(a=>{rMine=a.filter(r=>RT.includes(r.sport));rtNews()}).catch(()=>{})}},5000);
+
+// ---- right after an activity: ask once whether to share the route. Not if it is already on the map, and less often after each "Not now"
+function offLine(p,l){const k=Math.cos(p[0]*Math.PI/180)*111195;let m=1e9;for(let i=1;i<l.length;i++){const ax=(l[i-1][1]-p[1])*k,ay=(l[i-1][0]-p[0])*111195,dx=(l[i][1]-l[i-1][1])*k,dy=(l[i][0]-l[i-1][0])*111195,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0;m=Math.min(m,Math.hypot(ax+t*dx,ay+t*dy))}return m}
+const onMap=a=>{const step=Math.max(1,Math.floor(a.length/40)),s=a.filter((_,i)=>i%step===0);return rNear.some(r=>{const l=lines.get(r.id);return l&&s.filter(p=>offLine(p,l)<60).length>s.length*.75})};
+async function askShare(){const box=$('askR'),r=cur;box.style.display='none';if(justDone!==r.id||!joined()||!canShare(r)||r.dist<1000)return;const no=store.get('askNo',{n:0,at:0});if(no.n>=4||Date.now()-no.at<no.n*WK)return;
+  await loadRoutes();if(!isOn('sum')||cur!==r||justDone!==r.id||!rAt)return;const a=r.segs.flat();if(onMap(a)){justDone=null;return}
+  const k=sp(r),first=!rNear.some(x=>x.sport===k&&!x.osm&&metres([+x.lat,+x.lon],a[0])<5000),name=look(k).name.toLowerCase();box.textContent='';
+  box.append(svgOf(k),el('div','',el('b','',first?'Be the first here':'Liked this route?'),el('p','note',first?`No one has shared a ${name} route here yet. Help others find a good one.`:'Share it, so others nearby can try it too.'),el('div','row',btn('main','Share on map',()=>{justDone=null;shareRun(r)}),btn('','Not now',()=>{justDone=null;store.set('askNo',{n:no.n+1,at:Date.now()});box.style.display='none';$('toShare').style.display=''}))));
+  box.style.display='';$('toShare').style.display='none'}
+// share one of your activities
+const canShare=r=>r.segs.length&&r.dist>=300&&!r.shared;
+const cutMax=r=>Math.min(3000,Math.floor(r.dist*.045)*10),shareRun=r=>{const c=Math.min(200,cutMax(r));RN={r,name:'',note:'',sport:sp(r),a:c,b:c};go('rtnew')};
+// splits a line at m metres from its beginning: [the part before, the part after]
+function splitAt(l,m){if(m<=0)return[[],l];let s=0;for(let i=1;i<l.length;i++){const d=metres(l[i-1],l[i]);if(d&&s+d>=m){const k=(m-s)/d,p=[l[i-1][0]+(l[i][0]-l[i-1][0])*k,l[i-1][1]+(l[i][1]-l[i-1][1])*k];return[[...l.slice(0,i),p],[p,...l.slice(i)]]}s+=d}return[l,l.slice(-2)]}
+const len=a=>a.reduce((t,p,i)=>i?t+metres(a[i-1],p):0,0);
+// Only the middle part is ever sent. The slider is in recorded metres; the line may be a bit longer or shorter.
+function makeLine(){const all=RN.r.segs.flat(),L0=len(all),k=L0/RN.r.dist,[x,rest]=splitAt(all,RN.a*k),[z,m]=splitAt([...rest].reverse(),RN.b*k),a=m.reverse();let tol=3,s=simplify(a,tol);while(enc(s).length>6000){tol*=1.6;s=simplify(a,tol)}return{line:s,cut:[x,z],dist:Math.round(RN.r.dist*len(a)/L0)}}
+let sMap=null,sLay=null,sCut=null;const mT=m=>m<1000?`${m} m`:`${(m/1000).toFixed(2)} km`;
+function drawShare(fresh){const m=RN.m=makeLine(),k=RN.sport,l=look(k);if(fresh){$('rtnew').querySelector('.scr').scrollTop=0;$('nrName').value=RN.name;$('nrNote').value=RN.note;for(const i of['nrA','nrB'])$(i).max=cutMax(RN.r);$('nrA').value=RN.a;$('nrB').value=RN.b;
+    const c=$('nrSports');c.textContent='';for(const s of RT){const b=btn('sport small','',()=>{RN.sport=s;drawShare()});b.dataset.s=s;b.append(svgOf(s),el('span','',look(s).name));c.append(b)}}
+  for(const b of $('nrSports').children){b.classList.toggle('on',b.dataset.s===k);b.ariaPressed=b.dataset.s===k}
+  $('nrT').textContent=`${kmT(m.dist)}, ${l.name.toLowerCase()}`;$('nrIc').innerHTML=l.svg;$('nrAT').textContent=RN.a?mT(RN.a):'Nothing';$('nrBT').textContent=RN.b?mT(RN.b):'Nothing';
+  sMap??=small('m7');sCut?.remove();if(fresh){sMap.invalidateSize();sMap.fitBounds(L.latLngBounds(RN.r.segs.flat()),{padding:[26,26],maxZoom:17,animate:false})}
+  sCut=L.layerGroup(m.cut.filter(c=>c.length>1).map(c=>L.polyline(c,{color:'#6c716e',weight:4,dashArray:'2 8'}))).addTo(sMap);sLay=lay(sMap,sLay,m.line,l.color,true)}
+for(const[i,k]of[['nrA','a'],['nrB','b']])$(i).oninput=e=>{RN[k]=+e.target.value;drawShare()};
+$('nrName').oninput=e=>{RN.name=e.target.value};$('nrNote').oninput=e=>{RN.note=e.target.value};
+$('nrGo').onclick=async()=>{const n=RN.name.trim(),b=$('nrGo'),{line:a,dist}=RN.m,r=RN.r;if(!n){toast('Give your route a name.');$('nrName').focus();return}b.disabled=true;
+  try{const id=await rpc('route_add',{p_sport:RN.sport,p_name:n,p_note:RN.note.trim(),p_dist:Math.max(100,dist),p_climb:RN.a+RN.b<r.dist*.1?r.d?.gain??null:null,p_lat:a[0][0],p_lon:a[0][1],p_line:enc(a)});editRuns(x=>x.id===r.id&&{...x,shared:id});store.del('askNo');if(cur?.id===r.id)cur={...cur,shared:id};RN=null;rAt=0;RV={id};toast('Your route is on the map.');loadRoutes();if(isOn('rtnew')){history.replaceState({id:'rt'},'');show('rt')}}catch(e){oops(e)}finally{b.disabled=false}};
+$('toShare').onclick=()=>gate(()=>cur.shared?openRoute({id:cur.shared}):shareRun(cur));
+
 // ---- admin: open reports
 async function drawReports(){const c=$('reports');c.textContent='';try{const a=await rpc('admin_reports');if(!a.length)return;c.append(el('h2','',`Open reports (${a.length})`));
   for(const r of a){const d=el('div','setcard',el('b','',`${r.target_name}: ${WHY[r.reason]||r.reason}`),el('p','note',`From ${r.reporter_name||'a deleted user'}, ${when(r.created_at)}`),r.note?el('p','',r.note):null,...r.messages.map(m=>el('p','note',`${m.mine?r.reporter_name||'Reporter':r.target_name}: ${m.body}`)));d.append(btn('','Mark as done',async()=>{try{await rpc('close_report',{p_id:r.id});drawReports()}catch(e){oops(e)}}));c.append(d)}}catch{}}
 
 window.onScreen=id=>{if(id!=='report')R0=null;
-  if(id==='event'&&!EV){show('home');return}if(id==='events'){drawEvents();myEvents();const p=place();if(p)loadEv(p,F())}if(id==='event')drawEvent();if(id==='newev')drawNew(true);
-  if(id==='home'){drawMap();drawPins();if(changed){changed=false;people=[];setTimeout(async()=>{await load(true);fit()},300)}else setTimeout(()=>load(),50);inbox()}if(id==='look')drawLook();if(id==='group')drawGroup();if(id==='people'){paintPeople();inbox()}if(id!=='people'&&store.get('news',null)?.a?.some(y=>y.seen)){const n=newsGet();n.a=n.a.filter(y=>!y.seen);store.set('news',n)}if(id==='profile'||id==='buds'){paintBuds();inbox()}if(id==='admin'){drawReports();drawFeeds()}
+  if((id==='event'&&!EV)||(id==='rt'&&!RV)||(id==='rtnew'&&!RN)){show('home');return}if(id==='rts'){drawRts();loadRoutes()}if(id==='rt')drawRoute();if(id==='rtnew')drawShare(true);if(id==='sum'){$('toShare').style.display=cur.shared||canShare(cur)?'':'none';$('toShare').lastChild.data=cur.shared?'Shared route':'Share on map';askShare()}
+  if(id==='events'){drawEvents();myEvents();const p=place();if(p)loadEv(p,F())}if(id==='event')drawEvent();if(id==='newev')drawNew(true);
+  if(id==='home'){askStats();drawMap();drawPins();if(rtOn){if(changed||Date.now()-rAt>60000)loadRoutes();else drawRoutes()}else drawRoutes();if(changed){changed=false;people=[];setTimeout(async()=>{await load(true);fit()},300)}else setTimeout(()=>load(),50);inbox()}if(id==='look')drawLook();if(id==='group')drawGroup();if(id==='people'){paintPeople();inbox()}if(id!=='people'&&store.get('news',null)?.a?.some(y=>y.seen)){const n=newsGet();n.a=n.a.filter(y=>!y.seen);store.set('news',n)}if(id==='profile'){paintSaved();if(joined())loadRoutes()}if(id==='profile'||id==='buds'){paintBuds();inbox()}if(id==='admin'){drawReports();drawFeeds()}
   if(id==='person'||id==='report'||id==='chat'){if(!(id==='chat'?C:P)){show('home');return}}
   if(id==='person')drawPerson();if(id==='report')drawReport();if(id==='chat'){$('cName').textContent=C.name;$('cFace').classList.toggle('sq',!!C.ev);if(C.ev){face($('cFace'),null);$('cFace').innerHTML=look(C.sport).svg}else face($('cFace'),{name:C.name,photo:C.photo||C.thumb});$('msgs').textContent='';msgs=[];pull()}
   if(id==='join'){$('jAge').checked=$('jOk').checked=false;$('jGo').disabled=true}};
-window.socialReset=()=>{pics.clear();people=[];box=[];near=[];mine=[];EV=null;N=null;lastLoad=0;badge(0);evBadge();drawMap();drawPins()};
+window.socialReset=()=>{$('askS')?.remove();pics.clear();people=[];box=[];near=[];mine=[];EV=null;N=null;rtOn=false;rNear=[];rView=[];vAt=null;rMine=[];rNews.style.display='none';store.del('rtSeen');store.del('askNo');RV=null;RN=null;lastLoad=0;badge(0);evBadge();drawMap();drawPins();drawRoutes()};
 // after signing in on a new phone: am I still on the map?
 window.socialRestore=async()=>{if(!joined()||store.get('looking',null)?.uid===me().uid)return;try{const l=(await api('GET',`looking?select=note,expires_at,looking_sports(sport,level,dist,pace)&user_id=eq.${me().uid}`))[0];if(l){store.set('looking',{uid:me().uid,note:l.note,until:Date.parse(l.expires_at),wants:l.looking_sports.map(w=>({s:w.sport,level:w.level??undefined,dist:w.dist??undefined,pace:w.pace??undefined}))});drawMap()}}catch{}};
 })();

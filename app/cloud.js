@@ -21,7 +21,7 @@ window.onLogin=async url=>{const q=new URL(url).searchParams,code=q.get('code'),
   store.del('pkce');toast('Signing in…');
   try{keepSession(await auth('token?grant_type=pkce',{auth_code:code,code_verifier:v}));const s=sess(),old=me(),mineOld=old&&(!old.uid||old.uid===s.uid);
     const p=(await api('GET',`profiles?select=*&id=eq.${s.uid}`))[0];
-    if(p){store.set('profile',{uid:s.uid,email:s.email,name:p.name,bio:p.bio||'',photo:p.photo,sports:p.sports,agreed:p.agreed_at,thumb:p.thumb,social:p.social_at});claim();window.socialRestore?.();toast('Welcome, '+p.name);
+    if(p){store.set('profile',{uid:s.uid,email:s.email,name:p.name,bio:p.bio||'',photo:p.photo,sports:p.sports,agreed:p.agreed_at,thumb:p.thumb,social:p.social_at,stats:p.stats_on??null,week:p.weekly||{}});claim();window.socialRestore?.();toast('Welcome, '+p.name);
       if($('reg').classList.contains('on'))history.back();else if($('profile').classList.contains('on'))drawProfile();else drawMe();sync()}
     else openReg({...(mineOld?old:EMPTY),email:s.email,name:(mineOld&&old.name)||s.name},2)}
   catch(e){toast(e.status?'Sign-in didn\'t work. Try again.':'No internet. Try again.')}};
